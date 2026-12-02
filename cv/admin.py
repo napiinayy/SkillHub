@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Achievement, CVPreset, Entry
+from .models import Achievement, CVPreset, Entry, Member
 
 
 class AchievementInline(admin.TabularInline):
@@ -27,3 +27,10 @@ class AchievementAdmin(admin.ModelAdmin):
 class CVPresetAdmin(admin.ModelAdmin):
     list_display = ("name", "achievement_layout", "created_at")
     filter_horizontal = ("entries", "achievements")
+
+
+@admin.register(Member)
+class MemberAdmin(admin.ModelAdmin):
+    list_display = ("name", "nim", "role", "display_order")
+    list_editable = ("display_order",)
+    search_fields = ("name", "nim", "role")

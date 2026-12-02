@@ -1,5 +1,7 @@
+import socket
 from collections import OrderedDict
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
@@ -11,7 +13,7 @@ from django.utils.html import escape
 from . import google_export
 from .cv_render import render_cv_html
 from .docx_export import build_cv_document, docx_response
-from .models import CVPreset, Entry
+from .models import CVPreset, Entry, Member
 
 
 PAGE_CSS = """<style>
@@ -73,6 +75,14 @@ select,input[type=date],input[type=text]{font:inherit;padding:9px 10px;border:1p
 .cv-desc{font-size:14px;margin-top:2px;}
 .cv-ach{margin:6px 0 0;padding-left:20px;}
 .cv-ach li{font-size:14px;margin:2px 0;}
+.nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.nav form{margin:0;}
+.members{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;}
+.member-name{font-weight:600;font-size:17px;}
+.member-meta{color:var(--muted);font-size:14px;margin-top:2px;}
+.instance-badge{position:fixed;right:16px;bottom:16px;background:var(--text);color:#fff;
+  padding:8px 14px;border-radius:999px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.2);}
+.instance-badge strong{font-size:16px;}
 </style>"""
 
 
@@ -88,6 +98,80 @@ def _filtered_entries(request):
     if date_to:
         entries = entries.filter(start_date__lte=date_to)
     return entries
+
+
+def _instance_badge():
+    """Small pill showing which server instance answered (empty if unset)."""
+    if not settings.INSTANCE_ID:
+        return ""
+    return (
+        "<div class='instance-badge'>Served by instance "
+        f"<strong>{escape(settings.INSTANCE_ID)}</strong></div>"
+    )
+
+
+def _nav_html(request):
+    """Top-right menu shared by the builder and team pages."""
+    links = [
+        f"<a class='btn btn-ghost' href='{reverse('builder')}'>CV Builder</a>",
+        f"<a class='btn btn-ghost' href='{reverse('team')}'>Team</a>",
+    ]
+    if request.user.is_authenticated:
+        links.append("<a class='btn btn-ghost' href='/admin/'>Manage skills</a>")
+        links.append(
+            f"<form method='post' action='{reverse('admin:logout')}'>"
+            f"<input type='hidden' name='csrfmiddlewaretoken' value='{get_token(request)}'>"
+            "<button class='btn btn-ghost' type='submit'>Log out</button></form>"
+        )
+    else:
+        links.append(
+            f"<a class='btn btn-primary' href='{settings.LOGIN_URL}?next={reverse('builder')}'>"
+            "Log in</a>"
+        )
+    return "<div class='nav'>" + "".join(links) + "</div>"
+
+
+def health(request):
+    """Load balancer health check: always 200, shows which server answered."""
+    return HttpResponse(
+        f"ok instance={settings.INSTANCE_ID or '?'} host={socket.gethostname()}\n",
+        content_type="text/plain",
+    )
+
+
+def team(request):
+    """Public page listing the group members, read from the database server."""
+    members = list(Member.objects.all())
+    out = ["<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"]
+    out.append("<meta name='viewport' content='width=device-width, initial-scale=1'>")
+    out.append("<title>SkillHub \u00b7 Team</title>")
+    out.append(PAGE_CSS)
+    out.append("</head><body><div class='wrap'>")
+    out.append(f"<div class='header'><h1>Our Team</h1>{_nav_html(request)}</div>")
+    out.append(
+        "<p class='sub'>The group behind this SkillHub deployment for the "
+        "Cloud Computing final project. This list is read from the database "
+        "server on every request.</p>"
+    )
+    if not members:
+        out.append(
+            "<div class='card'><p class='empty'>No members yet. "
+            "Add them under Members in the admin.</p></div>"
+        )
+    else:
+        out.append("<div class='members'>")
+        for member in members:
+            meta = " \u00b7 ".join(x for x in (member.nim, member.role) if x)
+            meta_html = f"<div class='member-meta'>{escape(meta)}</div>" if meta else ""
+            out.append(
+                "<div class='card'>"
+                f"<div class='member-name'>{escape(member.name)}</div>{meta_html}"
+                "</div>"
+            )
+        out.append("</div>")
+    out.append(_instance_badge())
+    out.append("</div></body></html>")
+    return HttpResponse("".join(out))
 
 
 def _user_name(request):
@@ -259,8 +343,7 @@ def _render_builder_html(request, *, entries, selected_category, date_from,
     out.append(PAGE_CSS)
     out.append("</head><body><div class='wrap'>")
     out.append(
-        "<div class='header'><h1>CV Builder</h1>"
-        "<a class='btn btn-ghost' href='/admin/'>Manage skills</a></div>"
+        f"<div class='header'><h1>CV Builder</h1>{_nav_html(request)}</div>"
     )
     out.append(
         "<p class='sub'>Pick what to include, preview it live, then export a "
@@ -429,5 +512,6 @@ def _render_builder_html(request, *, entries, selected_category, date_from,
             )
     out.append("</div>")
 
+    out.append(_instance_badge())
     out.append("</div></body></html>")
     return "".join(out)

@@ -81,3 +81,18 @@ class CVPreset(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Member(models.Model):
+    """A group member shown on the public Team page (course final project)."""
+
+    name = models.CharField(max_length=120)
+    nim = models.CharField("NIM", max_length=20, blank=True)
+    role = models.CharField(max_length=120, blank=True)
+    display_order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+
+    def __str__(self):
+        return self.name

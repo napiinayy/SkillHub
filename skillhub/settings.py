@@ -15,6 +15,9 @@ CSRF_TRUSTED_ORIGINS = [
     o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o
 ]
 
+# Which server answered ("1" or "2"); shown on pages to prove load balancing.
+INSTANCE_ID = os.environ.get("INSTANCE_ID", "").strip()
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -34,6 +37,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "cv.middleware.InstanceHeaderMiddleware",
 ]
 
 ROOT_URLCONF = "skillhub.urls"
